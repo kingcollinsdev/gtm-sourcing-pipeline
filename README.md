@@ -1,58 +1,60 @@
 # GTM Sourcing & Enrichment Pipeline
 
-A self-initiated data pipeline built to demonstrate GTM engineering skills: sourcing at scale, data cleaning, signal-based scoring, LLM-assisted outreach, and CRM orchestration.
+A self-initiated data pipeline built to demonstrate GTM engineering: sourcing at scale, data cleaning, signal-based scoring, LLM-assisted outreach, and CRM orchestration.
 
 ## The Problem
-ARC Intelligence sells an AI-native Finance OS to German Mittelstand CFOs. The GTM team needs a repeatable way to identify companies with complex finance/reporting structures (multi-entity, PE-backed), find out why they need help *now* (ERP migrations, acquisitions), and reach them with relevant, personalized messages.
+B2B enterprise software teams selling to German Mittelstand companies need a repeatable way to identify accounts with complex organizational structures (multi-entity, PE-backed), detect active buying triggers (ERP migrations, acquisitions), and reach decision-makers with relevant, personalized messages.
 
-This project builds a miniature version of that machine. 
+This project builds a working prototype of that outbound GTM engine.
 
 ## The Pipeline
 1. **Source:** Collect verified companies from public sources.
 2. **Enrich:** Add `pe_backed`, `acquisition`, `erp_hiring`, and `multi_entity` signals based on public evidence.
-3. **Clean:** Normalize names, flag ICP-fit issues, and quarantine unverified rows to prevent scoring bad data.
-4. **Score:** Rank companies based on a self-defined ICP weighting.
-5. **Draft:** Generate AI-assisted outreach for the top-ranked accounts.
-6. **Orchestrate:** Push to HubSpot and visualize pipeline health in Looker Studio.
+3. **Clean:** Normalize company names, flag ICP-fit issues, and quarantine unverified rows to prevent scoring bad data.
+4. **Score:** Rank companies using a transparent, signal-based ICP weighting model.
+5. **Draft:** Generate AI-assisted outreach drafts for top-ranked accounts.
+6. **Orchestrate:** Sync clean records to HubSpot and track pipeline health in Looker Studio.
 
 ## ICP Definition
-**Target:** German Mittelstand companies (50–500 employees) that are multi-entity.
-**Signals (in priority order):**
-1. **PE-backed** (Fit) — A PE owner pushes consolidated reporting. 
-2. **Recent acquisition** (Timing) — Integrating a new entity creates immediate consolidation pain.
-3. **Hiring ERP roles** (Timing) — A finance-system migration means data is in flux.
-4. **Multi-entity** (Fit) — Structural complexity across subsidiaries.
+**Target:** Multi-entity German Mittelstand companies (50–500 employees).
 
-**Philosophy:** *Fit over timing.* A company with the right structure has the pain ARC solves; timing decides when to call.
+**Signals (in priority order):**
+1. **PE-backed (Fit)** — Private equity ownership drives consolidated reporting and operational rigor.
+2. **Recent acquisition (Timing)** — Integrating a new entity creates immediate system and reporting pain.
+3. **Hiring ERP roles (Timing)** — Active finance or infrastructure migrations indicate systems are in flux.
+4. **Multi-entity (Fit)** — Structural complexity across multiple subsidiaries.
+
+**Philosophy:** Fit over timing. A company with the right structure has the core operational need; timing signals decide when to reach out.
 
 ## Results & Data Quality
-*Note: Full details are in `data_quality_report.md`.*
-- **Sourced:** 45 verified companies across 7 source types.
-- **Quarantined:** 18 rows (flagged `verify_*`) because they lacked verified ownership or ICP-fit data. They were quarantined, not deleted, to maintain an audit trail.
-- **Excluded:** 1 row (a current ARC customer) marked `excluded_customer`.
-- **Scored:** 26 fully verified companies.
+*Full audit logs are documented in `data_quality_report.md`.*
+* **Sourced:** 45 German Mittelstand companies across 7 public sources.
+* **Quarantined:** 18 rows (flagged `verify_*`) due to unverified ownership or ICP-fit data—quarantined rather than deleted to preserve an audit trail.
+* **Excluded:** 1 row (an existing customer) marked `excluded_customer`.
+* **Scored:** 26 fully verified accounts.
 
-### The Scoring Finding (Why 22 companies tied)
-Weights: PE (+3), Acquisition (+2), ERP Hiring (+2), Multi-entity (+1). Max score: 8.
-The scoring revealed a critical data finding: **22 of the 26 verified companies scored exactly 3.** Because PE-backed is weighted heavily and most verified companies lacked secondary timing signals (like verified acquisitions), they clustered into a massive tie. 
+### The Scoring Finding (Why 22 Companies Tied)
+* **Weights:** PE-backed (+3), Recent Acquisition (+2), ERP Hiring (+2), Multi-entity (+1). Max score: 8.
+* **Finding:** 22 of the 26 verified companies scored exactly 3. Because PE-backing carries the highest weight and most verified accounts lacked secondary timing signals, they clustered into a 22-way tie.
+* **Why this matters:** Forcing a 1-to-26 ranking would have produced an arbitrary Top 10 driven by noise. Documenting the tie honestly prevents BDRs from chasing false priority signals.
 
-**Why this matters:** A forced ranking (1 to 26) would have created a fake "Top 10" that was actually just random noise among the tied companies. We documented the tie honestly rather than faking a ranking.
-
-## LLM Outreach & Hallucination Findings
-We generated programmatic prompts for the Top 10 companies and used an LLM to draft personalized first-touch emails.
-- **The Finding:** 5 out of 10 drafts contained at least one hallucinated fact (e.g., inventing the wrong PE owner, a fake acquisition target, or an incorrect date).
-- **The Fix:** Drafts were **not sent**. They were stored in `data/ranked_outreach_drafts.csv` with a `draft_review` column. This demonstrates why a human-in-the-loop review gate is mandatory before automating outbound.
+### LLM Outreach & Hallucination Findings
+Programmatic prompts were generated for 10 target accounts using the OpenAI API to draft personalized first-touch emails.
+* **Finding:** 5 out of 10 drafts contained at least one factual hallucination (wrong PE owner, invented acquisition target, or incorrect date).
+* **Fix:** Automated sending was blocked. All drafts were routed to `data/ranked_outreach_drafts.csv` with a mandatory `draft_review` column, enforcing a human-in-the-loop gate before outbound execution.
 
 ## HubSpot & Dashboard
-* **HubSpot:** All 26 scored companies were imported. A custom `ICP Score` property allows BDRs to filter the top accounts and see the source traceability.
-* **Dashboard:** The Looker Studio dashboard visualizes the score distribution, highlighting the 22-company tie at score 3 as an honest reflection of the data.
+* **HubSpot:** All 26 verified accounts were synced with a custom `ICP Score` property and source traceability so BDRs can filter high-fit accounts directly in the CRM.
+* **Dashboard:** The Looker Studio dashboard visualizes pipeline health and score distribution, surfacing the 22-way tie transparently.
 
-<img width="604" height="384" alt="ScreenShot Tool -20261102194934" src="https://github.com/user-attachments/assets/1b2c6f1f-1ae3-423b-adc4-cbf777c16711" />
-<img width="1920" height="869" alt="ScreenShot Tool -20261102192351" src="https://github.com/user-attachments/assets/ce5cbcc5-193c-45f1-9669-488bee529f21" />
+## Dashboard
+![Pipeline Dashboard](docs/dashboard_screenshot.png)
 
+## HubSpot CRM
+![HubSpot Import](docs/hubspot_screenshot.png)
 
 ## Tech Stack
-Python (pandas), SQLite (for data quality checks), HubSpot (CRM), Looker Studio, LLM (drafting).
+Python (pandas), SQLite, HubSpot CRM, Looker Studio, OpenAI API.
 
 ## How to Run
 ```bash
@@ -61,17 +63,3 @@ python src/02_enrich.py
 python src/03_clean.py
 python src/04_score.py
 python src/05_outreach_draft.py
-
-
----
-
-### 🖼️ One last thing to add: Screenshots
-
-At the bottom of the README (right before Tech Stack), you need to insert the images you took.
-
-```markdown
-## Dashboard
-![Pipeline Dashboard](docs/dashboard_screenshot.png)
-
-## HubSpot CRM
-![HubSpot Import](docs/hubspot_screenshot.png)
